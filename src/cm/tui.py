@@ -5,7 +5,7 @@ from typing import ClassVar, override
 
 from textual import on
 from textual.app import App, ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Footer, Static, TextArea
 
@@ -67,7 +67,7 @@ class CommitApp(App[bool]):
     }
     """
 
-    BINDINGS: ClassVar[list[Binding]] = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+s", "commit", "Commit"),
         Binding("ctrl+q", "cancel", "Quit"),
         Binding("escape", "cancel", "Cancel"),

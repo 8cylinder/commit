@@ -137,12 +137,14 @@ class Settings:
         selected: str
         if requested == PROVIDER_AUTO:
             selected = (
-                PROVIDER_DEEPSEEK if deepseek_api_key else PROVIDER_BEDROCK
+                PROVIDER_DEEPSEEK
+                if deepseek_api_key is not None
+                else PROVIDER_BEDROCK
             )
         else:
             selected = requested
 
-        if selected == PROVIDER_DEEPSEEK and not deepseek_api_key:
+        if selected == PROVIDER_DEEPSEEK and deepseek_api_key is None:
             raise ConfigError(
                 "DEEPSEEK_API_KEY is not set. Export it or add it to "
                 f"{config_path()}."

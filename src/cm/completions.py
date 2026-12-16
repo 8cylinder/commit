@@ -282,7 +282,7 @@ def _pending_branch(options: list[_ValueOption]) -> list[str]:
                 call = _completion_call(type_, "cur")
                 lines.append(
                     f"                    {index}) {call} ;;"
-                    if call
+                    if call is not None
                     else f"                    {index}) ;;"
                 )
             lines.extend(["                esac", "                ;;"])
@@ -290,7 +290,7 @@ def _pending_branch(options: list[_ValueOption]) -> list[str]:
             call = _completion_call(option.type, "cur")
             lines.append(
                 f"            {option.key}) {call} ;;"
-                if call
+                if call is not None
                 else f"            {option.key}) ;;"
             )
 
@@ -336,14 +336,16 @@ def _positional_case(command: click.Command) -> list[str]:
     for index, type_ in entries:
         call = _completion_call(type_, "cur")
         lines.append(
-            f"        {index}) {call} ;;" if call else f"        {index}) ;;"
+            f"        {index}) {call} ;;"
+            if call is not None
+            else f"        {index}) ;;"
         )
     if variadic is not None:
         start, type_ = variadic
         call = _completion_call(type_, "cur")
         lines.append(
             f"        {start}|*) {call} ;;"
-            if call
+            if call is not None
             else f"        {start}|*) ;;"
         )
     lines.append("    esac")
@@ -508,16 +510,16 @@ def completion_dir(environ: Mapping[str, str] | None = None) -> Path:
     env = os.environ if environ is None else environ
 
     user_dir = env.get("BASH_COMPLETION_USER_DIR")
-    if user_dir:
+    if bool(user_dir):
         first = next((entry for entry in user_dir.split(":") if entry), None)
-        if first:
+        if first is not None:
             base = Path(first).expanduser()
             return _absolute(base) / "completions"
 
     data_home = env.get("XDG_DATA_HOME")
     base = (
         Path(data_home).expanduser()
-        if data_home
+        if bool(data_home)
         else Path.home() / ".local/share"
     )
     return _absolute(base) / "bash-completion" / "completions"

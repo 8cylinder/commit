@@ -29,10 +29,10 @@ def clipboard_commands(
     env = os.environ if environ is None else environ
 
     if sys.platform == "darwin":
-        return [["pbcopy"]] if shutil.which("pbcopy") else []
+        return [["pbcopy"]] if shutil.which("pbcopy") is not None else []
 
     if sys.platform.startswith(("win", "cygwin", "msys")):
-        return [["clip"]] if shutil.which("clip") else []
+        return [["clip"]] if shutil.which("clip") is not None else []
 
     if not sys.platform.startswith("linux"):
         return []
