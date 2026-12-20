@@ -265,10 +265,10 @@ To use it in this shell:
   source /home/user/.local/share/bash-completion/completions/cm.bash
 ```
 
-The script requires **bash 4.4 or newer** (it uses `compopt`, `mapfile`, and
-`complete -o nosort`) and bash-completion 2.18 or newer for automatic loading. If
-the `bash` on your `PATH` is older, `cm` prints a warning. Rerun
-`cm --completions` after changing commands or options.
+The script requires **bash 4.4 or newer** (it uses `compopt` and
+`complete -o nosort`) and bash-completion 2.18 or newer for automatic loading.
+`cm` warns when `bash` is missing from `PATH`. Run `make install-completions`
+(also run by `make install`) after changing commands or options.
 
 On macOS `/bin/bash` is still 3.2 and the default shell is zsh, so:
 

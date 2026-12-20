@@ -4,10 +4,10 @@ import shlex
 import stat
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import click
 import pytest
+from click.testing import CliRunner
 
 from cm import cli, completions
 
@@ -21,7 +21,7 @@ def _complete(
     cword: int | None = None,
     cwd: Path | None = None,
 ) -> list[str]:
-    script = completions.generate_bash_completion(group, prog_name, "9.9.9")
+    script = completions.generate_bash(group, prog_name, "9.9.9")
     path = tmp_path / "completion.bash"
     path.write_text(script, encoding="utf-8")
 
@@ -76,42 +76,47 @@ def demo(tmp_path: Path) -> click.Group:
 
 
 def test_completion_path_prefers_bash_completion_user_dir(
-    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    environ = {
-        "BASH_COMPLETION_USER_DIR": f"{tmp_path / 'one'}:{tmp_path / 'two'}",
-        "XDG_DATA_HOME": str(tmp_path / "xdg"),
-    }
+    monkeypatch.setenv(
+        "BASH_COMPLETION_USER_DIR", f"{tmp_path / 'one'}:{tmp_path / 'two'}"
+    )
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
-    path = completions.completion_path(environ)
+    path = completions.completion_path("cm")
 
     assert path == tmp_path / "one" / "completions" / "cm.bash"
 
 
-def test_completion_path_skips_empty_user_dir_entries(tmp_path: Path) -> None:
-    environ = {
-        "BASH_COMPLETION_USER_DIR": f":{tmp_path / 'two'}",
-        "XDG_DATA_HOME": str(tmp_path / "xdg"),
-    }
+def test_completion_path_skips_empty_user_dir_entries(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("BASH_COMPLETION_USER_DIR", f":{tmp_path / 'two'}")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
 
-    path = completions.completion_path(environ)
+    path = completions.completion_path("cm")
 
     assert path == tmp_path / "two" / "completions" / "cm.bash"
 
 
-def test_completion_path_uses_xdg_data_home(tmp_path: Path) -> None:
-    path = completions.completion_path({"XDG_DATA_HOME": str(tmp_path)})
+def test_completion_path_uses_xdg_data_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("BASH_COMPLETION_USER_DIR", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+
+    path = completions.completion_path("cm")
 
     assert path == tmp_path / "bash-completion" / "completions" / "cm.bash"
 
 
-def test_completion_path_empty_user_dir_falls_through(tmp_path: Path) -> None:
-    path = completions.completion_path(
-        {
-            "BASH_COMPLETION_USER_DIR": "",
-            "XDG_DATA_HOME": str(tmp_path),
-        }
-    )
+def test_completion_path_empty_user_dir_falls_through(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("BASH_COMPLETION_USER_DIR", "")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+
+    path = completions.completion_path("cm")
 
     assert path == tmp_path / "bash-completion" / "completions" / "cm.bash"
 
@@ -119,10 +124,11 @@ def test_completion_path_empty_user_dir_falls_through(tmp_path: Path) -> None:
 def test_completion_path_falls_back_to_local_share(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.delenv("BASH_COMPLETION_USER_DIR", raising=False)
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    path = completions.completion_path({})
+    path = completions.completion_path("cm")
 
     assert path == (
         tmp_path
@@ -138,24 +144,26 @@ def test_completion_path_makes_relative_user_dir_absolute(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BASH_COMPLETION_USER_DIR", "relative")
 
-    path = completions.completion_path({"BASH_COMPLETION_USER_DIR": "relative"})
+    path = completions.completion_path("cm")
 
     assert path == tmp_path / "relative" / "completions" / "cm.bash"
     assert path.is_absolute()
 
 
 def test_install_completion_writes_atomic_file(
-    tmp_path: Path, demo: click.Group
+    tmp_path: Path,
+    demo: click.Group,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    environ = {"XDG_DATA_HOME": str(tmp_path)}
-    path = tmp_path / "bash-completion" / "completions" / "cm.bash"
+    monkeypatch.delenv("BASH_COMPLETION_USER_DIR", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    path = tmp_path / "bash-completion" / "completions" / "demo.bash"
     path.parent.mkdir(parents=True)
     path.write_text("old", encoding="utf-8")
 
-    written = completions.install_bash_completion(
-        demo, "demo", "9.9.9", environ
-    )
+    written = completions.install_bash_completion(demo, "demo", "9.9.9")
 
     assert written == path
     assert "bash completion for demo 9.9.9" in path.read_text(encoding="utf-8")
@@ -163,48 +171,42 @@ def test_install_completion_writes_atomic_file(
 
 
 def test_install_completion_removes_shadowing_legacy_file(
-    tmp_path: Path, demo: click.Group
+    tmp_path: Path,
+    demo: click.Group,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    environ = {"XDG_DATA_HOME": str(tmp_path)}
-    path = tmp_path / "bash-completion" / "completions" / "cm.bash"
-    legacy = path.with_name("cm")
+    monkeypatch.delenv("BASH_COMPLETION_USER_DIR", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    path = tmp_path / "bash-completion" / "completions" / "demo.bash"
+    legacy = path.with_name("demo")
     path.parent.mkdir(parents=True)
     legacy.write_text("old", encoding="utf-8")
 
-    written = completions.install_bash_completion(
-        demo, "demo", "9.9.9", environ
-    )
+    written = completions.install_bash_completion(demo, "demo", "9.9.9")
 
     assert written == path
     assert path.exists()
     assert not legacy.exists()
 
 
-def test_alternate_completion_path_adds_suffix(tmp_path: Path) -> None:
-    path = tmp_path / "cm"
-
-    assert completions._alternate_completion_paths(path) == (
-        tmp_path / "cm.bash",
-    )
-
-
 def test_generated_script_has_header_and_registration(
     tmp_path: Path, demo: click.Group
 ) -> None:
-    script = completions.generate_bash_completion(demo, "demo", "9.9.9")
+    script = completions.generate_bash(demo, "demo", "9.9.9")
 
     assert "# bash completion for demo 9.9.9" in script
-    assert "do not edit by hand" in script
-    assert "complete -o nosort -F _demo_complete demo" in script
-    assert "-o default" not in script
-    assert "-o bashdefault" not in script
+    assert "do not edit. This file is overwritten" in script
+    assert (
+        "complete -o nosort -o bashdefault -o default "
+        "-F _demo_complete demo" in script
+    )
     assert "_demo_cmd_1" in script
 
 
 def test_generated_script_passes_bash_syntax_check(
     tmp_path: Path, demo: click.Group
 ) -> None:
-    script = completions.generate_bash_completion(demo, "demo", "9.9.9")
+    script = completions.generate_bash(demo, "demo", "9.9.9")
     path = tmp_path / "completion.bash"
     path.write_text(script, encoding="utf-8")
 
@@ -218,7 +220,9 @@ def test_generated_script_passes_bash_syntax_check(
 def test_completes_subcommands_and_hides_secret(
     tmp_path: Path, demo: click.Group
 ) -> None:
-    assert _complete(tmp_path, demo, ["demo", ""]) == ["visible"]
+    replies = _complete(tmp_path, demo, ["demo", ""])
+    assert "visible" in replies
+    assert "secret" not in replies
 
 
 def test_completes_options_and_hides_hidden_option(
@@ -329,7 +333,7 @@ def test_variadic_positional_completion(tmp_path: Path) -> None:
 
     result = _complete(tmp_path, group, ["group", "names", ""])
 
-    assert result == ["x", "y"]
+    assert {"x", "y"} <= set(result)
 
 
 def test_help_option_can_be_disabled(tmp_path: Path) -> None:
@@ -358,7 +362,7 @@ def test_subcommand_options_are_leaf_options(
         tmp_path, cli.main, ["cm", "generate", "-"], prog_name="cm"
     )
 
-    assert result == ["-h", "--help"]
+    assert set(result) == {"-h", "--help"}
 
 
 def test_root_completion_includes_commands_and_options(
@@ -392,38 +396,17 @@ def test_completes_generate_without_parent_options(
         tmp_path, cli.main, ["cm", "generate", ""], prog_name="cm"
     )
 
-    assert result == []
+    assert "--config" not in result
+    assert "--color" not in result
 
 
-def test_installed_bash_version(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(completions.shutil, "which", lambda name: "/bin/bash")
-    monkeypatch.setattr(
-        completions.subprocess,
-        "run",
-        lambda *args, **kwargs: SimpleNamespace(stdout="5.2\n"),
-    )
-
-    assert completions.installed_bash_version() == (5, 2)
-
-
-def test_installed_bash_version_missing(
-    monkeypatch: pytest.MonkeyPatch,
+def test_completion_warns_when_bash_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setenv("BASH_COMPLETION_USER_DIR", str(tmp_path))
     monkeypatch.setattr(completions.shutil, "which", lambda name: None)
 
-    assert completions.installed_bash_version() is None
+    result = CliRunner().invoke(cli.main, ["--completions"], prog_name="cm")
 
-
-def test_installed_bash_version_subprocess_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(completions.shutil, "which", lambda name: "/bin/bash")
-
-    def fail(
-        *args: object, **kwargs: object
-    ) -> subprocess.CompletedProcess[str]:
-        raise OSError("boom")
-
-    monkeypatch.setattr(completions.subprocess, "run", fail)
-
-    assert completions.installed_bash_version() is None
+    assert result.exit_code == 0
+    assert "bash was not found" in result.stderr

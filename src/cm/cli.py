@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, NoReturn, cast
@@ -14,12 +13,7 @@ from rich.status import Status
 
 from . import git, prompt
 from .clipboard import copy_to_clipboard
-from .completions import (
-    APP_NAME,
-    MIN_BASH_VERSION,
-    install_bash_completion,
-    installed_bash_version,
-)
+from .completions import install_bash_completion
 from .config import (
     PROVIDER_AUTO,
     PROVIDERS,
@@ -186,41 +180,14 @@ def _write_completions(
         return
 
     group = cast(click.Group, ctx.command)
-    path = install_bash_completion(
-        group,
-        ctx.info_name or APP_NAME,
-        importlib.metadata.version("cm"),
-    )
-    click.echo(path)
-    click.echo(f"To use it in this shell:\n  source {path}", err=True)
-
-    version = installed_bash_version()
-    required = ".".join(str(part) for part in MIN_BASH_VERSION)
-    if version is None:
-        click.echo(
-            "Warning: could not determine the bash version on PATH; the "
-            f"completion script needs bash {required} or newer.",
-            err=True,
+    try:
+        install_bash_completion(
+            group,
+            ctx.info_name or "cm",
+            importlib.metadata.version("cm"),
         )
-        if sys.platform == "darwin":
-            click.echo(
-                "On macOS /bin/bash is 3.2; install a newer bash (for example "
-                "with Homebrew). Zsh completions are not generated.",
-                err=True,
-            )
-    elif version < MIN_BASH_VERSION:
-        click.echo(
-            f"Warning: bash {version[0]}.{version[1]} on PATH is older than "
-            f"{required}; the completion script needs bash {required} "
-            "or newer.",
-            err=True,
-        )
-        if sys.platform == "darwin":
-            click.echo(
-                "On macOS /bin/bash is 3.2; install a newer bash (for example "
-                "with Homebrew). Zsh completions are not generated.",
-                err=True,
-            )
+    except OSError as exc:
+        raise click.ClickException(str(exc)) from exc
     ctx.exit()
 
 

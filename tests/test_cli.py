@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from cm import cli
+from cm import cli, completions
 from cm.config import ConfigError, ConfigFile, Settings
 from cm.providers import AuthError, BedrockClaudeProvider, DeepSeekProvider
 
@@ -349,54 +349,47 @@ def test_completions_writes_script(
     runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     target = tmp_path / "completions" / "cm.bash"
-    monkeypatch.setattr(cli, "installed_bash_version", lambda: (5, 2))
+    monkeypatch.setenv("BASH_COMPLETION_USER_DIR", str(tmp_path))
     monkeypatch.setattr(cli.importlib.metadata, "version", lambda name: "0.1.0")
+    monkeypatch.setattr(completions.shutil, "which", lambda name: "/bin/bash")
 
-    def install(group: object, prog_name: str, version: str) -> Path:
-        target.parent.mkdir(parents=True)
-        target.write_text("script", encoding="utf-8")
-        return target
-
-    monkeypatch.setattr(cli, "install_bash_completion", install)
-
-    result = runner.invoke(cli.main, ["--completions"])
+    result = runner.invoke(cli.main, ["--completions"], prog_name="cm")
 
     assert result.exit_code == 0
     assert result.stdout.strip() == str(target)
     assert f"source {target}" in result.stderr
-    assert target.read_text(encoding="utf-8") == "script"
-
-
-def test_completions_warns_on_old_bash(
-    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    target = tmp_path / "cm.bash"
-    monkeypatch.setattr(cli, "install_bash_completion", lambda *args: target)
-    monkeypatch.setattr(cli, "installed_bash_version", lambda: (3, 2))
-    monkeypatch.setattr(cli.sys, "platform", "linux")
-    monkeypatch.setattr(cli.importlib.metadata, "version", lambda name: "0.1.0")
-
-    result = runner.invoke(cli.main, ["--completions"])
-
-    assert result.exit_code == 0
-    assert result.stdout.strip() == str(target)
-    assert "older than 4.4" in result.stderr
+    assert target.exists()
 
 
 def test_completions_warns_when_bash_is_missing(
     runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    target = tmp_path / "cm.bash"
-    monkeypatch.setattr(cli, "install_bash_completion", lambda *args: target)
-    monkeypatch.setattr(cli, "installed_bash_version", lambda: None)
-    monkeypatch.setattr(cli.sys, "platform", "linux")
+    target = tmp_path / "completions" / "cm.bash"
+    monkeypatch.setenv("BASH_COMPLETION_USER_DIR", str(tmp_path))
     monkeypatch.setattr(cli.importlib.metadata, "version", lambda name: "0.1.0")
+    monkeypatch.setattr(completions.shutil, "which", lambda name: None)
 
-    result = runner.invoke(cli.main, ["--completions"])
+    result = runner.invoke(cli.main, ["--completions"], prog_name="cm")
 
     assert result.exit_code == 0
     assert result.stdout.strip() == str(target)
-    assert "could not determine" in result.stderr
+    assert "bash was not found" in result.stderr
+
+
+def test_completions_reports_write_errors(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli.importlib.metadata, "version", lambda name: "0.1.0")
+
+    def fail(*args: object) -> Path:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cli, "install_bash_completion", fail)
+
+    result = runner.invoke(cli.main, ["--completions"])
+
+    assert result.exit_code != 0
+    assert "disk full" in result.stderr
 
 
 def test_color_always_emits_ansi(
