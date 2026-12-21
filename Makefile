@@ -1,13 +1,16 @@
 SHELL := bash
 
 .DEFAULT_GOAL := help
-.PHONY: help sync fmt fmt-check lint lint-check type test check ci build install install-completions uninstall upgrade clean
+.PHONY: help sync hooks fmt fmt-check lint lint-check type test secrets check ci build install install-completions uninstall upgrade clean
 
 help:  ## Show this help
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\nTargets:\n"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 sync:  ## Install or update dependencies
 	uv sync --all-groups
+
+hooks:  ## Install the git hook that blocks secrets
+	git config core.hooksPath .githooks
 
 fmt:  ## Format code
 	uv run ruff format .
@@ -27,11 +30,15 @@ type:  ## Type-check the project
 test:  ## Run tests
 	uv run pytest
 
+secrets:  ## Scan the repository history for secrets
+	gitleaks git --redact --no-banner
+
 check: fmt-check lint-check type test  ## Run all checks without changing files
 
 ci:  ## Install locked dependencies and run all checks
 	uv sync --locked --all-groups
 	$(MAKE) check
+	$(MAKE) secrets
 
 build:  ## Build the wheel and sdist
 	uv build
