@@ -10,9 +10,9 @@ requires-python = ">=3.13"
 license = "GPL-2.0-only"
 license-files = ["LICENSE"]
 dependencies = [
-    "boto3>=1.44.9",
+    "boto3>=1.45.5",
     "click>=8.5.1",
-    "platformdirs>=4.14.8",
+    "platformdirs>=4.16.0",
     "rich>=15.0.0",
     "textual>=8.2.8",
 ]
@@ -26,15 +26,15 @@ Issues = "https://github.com/8cylinder/commit/issues"
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=6.0.0",
-    "ruff>=0.17.6",
-    "ty>=0.0.107",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]
 
 [project.scripts]
 cm = "cm.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 [tool.ruff]
