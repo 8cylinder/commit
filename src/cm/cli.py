@@ -156,10 +156,14 @@ def _generate_message(
         return selected_provider.generate(user_prompt)
 
 
-def _run_commit_app(message: str, commit: Callable[[str], object]) -> bool:
+def _run_commit_app(
+    message: str,
+    commit: Callable[[str], object],
+    files: list[tuple[str, str]] | None = None,
+) -> bool:
     from .tui import CommitApp
 
-    return bool(CommitApp(message, commit=commit).run())
+    return bool(CommitApp(message, commit=commit, files=files or ()).run())
 
 
 def _print_config(
@@ -347,10 +351,11 @@ def commit(ctx: click.Context) -> None:
             staged=staged,
             error_console=obj.error_console,
         )
+        changed_files = git.get_changed_files(staged=staged)
     except (ConfigError, ProviderError, git.GitError) as exc:
         _fail(obj.error_console, exc)
 
-    if _run_commit_app(message, commit_func):
+    if _run_commit_app(message, commit_func, changed_files):
         obj.error_console.print("[green]committed[/]")
     else:
         obj.error_console.print("[yellow]commit cancelled[/]")

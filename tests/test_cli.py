@@ -542,15 +542,25 @@ def _patch_commit(
     def fake_commit_all(_message: str) -> str:
         return "ok"
 
-    def fake_run(message: str, commit: object) -> bool:
+    def fake_run(
+        message: str,
+        commit: object,
+        files: list[tuple[str, str]] | None = None,
+    ) -> bool:
         captured["message"] = message
         captured["commit_kind"] = "staged" if commit is fake_commit else "all"
+        captured["files"] = files
         return run_result
+
+    def fake_files(*, staged: bool) -> list[tuple[str, str]]:
+        captured["files_staged"] = staged
+        return [("M", "src/cm/cli.py"), ("??", "notes.txt")]
 
     settings = Settings.from_sources({"deepseek_api_key": "secret"}, {})
     monkeypatch.setattr(cli, "_settings", lambda obj: settings)
     monkeypatch.setattr(cli, "_generate_message", fake_generate)
     monkeypatch.setattr(cli.git, "has_staged_changes", lambda: staged)
+    monkeypatch.setattr(cli.git, "get_changed_files", fake_files)
     monkeypatch.setattr(cli.git, "commit", fake_commit)
     monkeypatch.setattr(cli.git, "commit_all", fake_commit_all)
     monkeypatch.setattr(cli, "_run_commit_app", fake_run)
@@ -568,6 +578,8 @@ def test_commit_with_nothing_staged_generates_all_and_commits_all(
     assert captured["staged"] is False
     assert captured["message"] == "Generated message"
     assert captured["commit_kind"] == "all"
+    assert captured["files_staged"] is False
+    assert captured["files"] == [("M", "src/cm/cli.py"), ("??", "notes.txt")]
     assert "committed" in result.stderr
 
 
@@ -581,6 +593,7 @@ def test_commit_with_staged_changes_uses_staged_diff(
     assert result.exit_code == 0
     assert captured["staged"] is True
     assert captured["commit_kind"] == "staged"
+    assert captured["files_staged"] is True
 
 
 def test_commit_staged_requires_staged_changes(

@@ -72,6 +72,33 @@ def get_stat(staged: bool = False) -> str:
     return result
 
 
+def get_changed_files(staged: bool = False) -> list[tuple[str, str]]:
+    """Return (status, path) pairs for the files in the commit scope."""
+    args = ["status", "--porcelain"]
+    if staged:
+        args.append("--untracked-files=no")
+    else:
+        args.append("--untracked-files=all")
+
+    result = _run_git(*args)
+    if result.returncode != 0:
+        raise _git_error(result, "not a git repository or git not available")
+
+    files: list[tuple[str, str]] = []
+    for line in result.stdout.splitlines():
+        if len(line) < 4 or line[2] != " ":
+            continue
+        index_status = line[0]
+        worktree_status = line[1]
+        if staged:
+            if index_status in {" ", "?"}:
+                continue
+            files.append((index_status, line[3:]))
+        else:
+            files.append((f"{index_status}{worktree_status}".strip(), line[3:]))
+    return files
+
+
 def has_staged_changes() -> bool:
     """Return True when the index differs from HEAD."""
     result = _run_git("diff", "--cached", "--quiet")

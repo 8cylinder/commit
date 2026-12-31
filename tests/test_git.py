@@ -102,6 +102,48 @@ def test_get_recent_commits_strips(monkeypatch: pytest.MonkeyPatch) -> None:
     assert git.get_recent_commits() == "abc\ndef"
 
 
+def test_get_changed_files_unstaged_lists_statuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run(
+        command: RunArgs, **kwargs: RunKwargs
+    ) -> subprocess.CompletedProcess[str]:
+        return _result(" M a.txt\n?? new.txt\nMM both.txt\n")
+
+    monkeypatch.setattr(git.subprocess, "run", fake_run)
+    assert git.get_changed_files() == [
+        ("M", "a.txt"),
+        ("??", "new.txt"),
+        ("MM", "both.txt"),
+    ]
+
+
+def test_get_changed_files_staged_only_includes_index_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run(
+        command: RunArgs, **kwargs: RunKwargs
+    ) -> subprocess.CompletedProcess[str]:
+        return _result(" M unstaged.txt\nM  staged.txt\n?? new.txt\n")
+
+    monkeypatch.setattr(git.subprocess, "run", fake_run)
+    assert git.get_changed_files(staged=True) == [("M", "staged.txt")]
+
+
+def test_get_changed_files_requires_repo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        git.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(
+            [], 128, "", "fatal: not a git repository\n"
+        ),
+    )
+    with pytest.raises(git.GitError, match="not a git repository"):
+        git.get_changed_files()
+
+
 def test_has_staged_changes_true(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(git.subprocess, "run", lambda *a, **k: _result("", 1))
     assert git.has_staged_changes() is True

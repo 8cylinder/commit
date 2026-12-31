@@ -12,6 +12,8 @@ def test_build_prompt_includes_all_context() -> None:
     assert "STAT-CONTENT" in prompt
     assert "abc123 recent commit" in prompt
     assert "Recent commit messages" in prompt
+    assert "70 chars" in prompt
+    assert "72" not in prompt
 
 
 def test_wrap_message_wraps_bullets() -> None:
@@ -21,7 +23,7 @@ def test_wrap_message_wraps_bullets() -> None:
 
     assert len(lines) > 1
     for line in lines:
-        assert len(line) <= 72
+        assert len(line) <= 70
     assert lines[0].startswith("* ")
     assert lines[1].startswith("  ")
 
